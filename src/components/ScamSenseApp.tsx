@@ -128,6 +128,14 @@ function getServerThemeSnapshot(): boolean {
   return false;
 }
 
+const noopSubscribe = () => () => {};
+function getTodayDateString(): string {
+  return new Date().toDateString();
+}
+function getServerTodayDateString(): string {
+  return "";
+}
+
 function createHistoryEntry(
   type: InputType,
   snippetText: string,
@@ -237,6 +245,11 @@ export function ScamSenseApp() {
     subscribeTheme,
     getThemeSnapshot,
     getServerThemeSnapshot
+  );
+  const todayDateStr = useSyncExternalStore(
+    noopSubscribe,
+    getTodayDateString,
+    getServerTodayDateString
   );
 
   const [isListening, setIsListening] = useState(false);
@@ -505,10 +518,22 @@ export function ScamSenseApp() {
     return history.filter((item) => item.verdict === historyFilter);
   }, [history, historyFilter]);
 
-  // Simple 7-day bar chart data computed from history timestamps
+  // Simple 7-day bar chart data computed from history timestamps (SSR-safe for Next 16 prerender)
   const weeklyBars = useMemo(() => {
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const today = new Date();
+    if (!todayDateStr) {
+      const placeholderSlots = ["6d", "5d", "4d", "3d", "2d", "1d", "Today"].map(
+        (label, idx) => ({
+          key: `ssr-${idx}`,
+          label,
+          total: 0,
+          scams: 0,
+        })
+      );
+      return { slots: placeholderSlots, maxCount: 1 };
+    }
+
+    const today = new Date(todayDateStr);
     const slots: Array<{ key: string; label: string; total: number; scams: number }> = [];
     for (let offset = 6; offset >= 0; offset -= 1) {
       const d = new Date(today);
@@ -534,7 +559,7 @@ export function ScamSenseApp() {
     }
     const maxCount = Math.max(1, ...slots.map((s) => s.total));
     return { slots, maxCount };
-  }, [history]);
+  }, [history, todayDateStr]);
 
   const activeTabIndex = Math.max(
     0,
